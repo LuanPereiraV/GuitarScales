@@ -3,105 +3,109 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Escalas na Guitarra</title>
+  <meta name="color-scheme" content="light dark" />
+  <title>Escalas para guitarra</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <header class="topbar">
-    <h1>🎸 Escalas na Guitarra</h1>
-    <p class="subtitle">Visualize as notas de qualquer escala no braço da guitarra</p>
+    <h1>Escalas para guitarra</h1>
+
+    <details class="settings" id="settings">
+      <summary>Ajustes</summary>
+      <div class="settings-panel">
+        <label class="field">Afinação
+          <select id="tuning"></select>
+        </label>
+        <label class="field">Casas no braço
+          <select id="frets">
+            <option>12</option>
+            <option>15</option>
+            <option>18</option>
+            <option>22</option>
+            <option>24</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="leftHanded" /> Sou canhoto</label>
+      </div>
+    </details>
   </header>
 
-  <main class="app-layout">
-    <!-- Barra lateral: escalas sobrepostas, empilhadas verticalmente -->
-    <aside class="sidebar" aria-label="Escalas">
-      <h2 class="sidebar-title">Escalas</h2>
-      <div id="scaleLayers" class="scale-layers"></div>
-      <button id="addLayer" class="add-layer" title="Adicionar outra escala (sobreposição)">
-        <span class="add-icon">+</span> Adicionar escala
-      </button>
-    </aside>
+  <main>
+    <!-- 1. O que estudar: escala(s), tom e tipo -->
+    <section class="picker" aria-label="Escolha a escala">
+      <div class="tabs" id="tabs"></div>
 
-    <!-- Conteúdo principal -->
-    <div class="content">
-      <section class="board-top" aria-label="Configuração do braço">
-        <div class="board-top-controls">
-          <div class="control">
-            <label for="tuning">Afinação</label>
-            <select id="tuning"></select>
-          </div>
-          <div class="control">
-            <label for="frets">Casas</label>
-            <select id="frets">
-              <option value="12">12</option>
-              <option value="15" selected>15</option>
-              <option value="18">18</option>
-              <option value="22">22</option>
-              <option value="24">24</option>
-            </select>
-          </div>
+      <div class="keys" id="keys" role="group" aria-label="Tom"></div>
+
+      <div class="scale-row">
+        <select id="scale" aria-label="Escala"></select>
+        <div class="notes" id="notes" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <!-- 2. Como ver e ouvir -->
+    <section class="toolbar" aria-label="Visualização">
+      <div class="group">
+        <span class="group-label" id="viewLabel">Posição</span>
+        <div class="segmented" id="views" role="group" aria-labelledby="viewLabel"></div>
+      </div>
+
+      <div class="group">
+        <span class="group-label" id="labelsLabel">Mostrar</span>
+        <div class="segmented" id="labels" role="group" aria-labelledby="labelsLabel">
+          <button type="button" data-value="notes">Notas</button>
+          <button type="button" data-value="degrees">Graus</button>
         </div>
+      </div>
 
-        <div class="region-controls">
-          <div class="control switch">
-            <input type="checkbox" id="regionEnabled" />
-            <label for="regionEnabled">Região do braço</label>
-          </div>
-          <div class="control region-only">
-            <label for="regionStart">Posição <span id="regionLabel" class="region-label"></span></label>
-            <input type="range" id="regionStart" min="0" max="15" value="5" step="1" />
-          </div>
-          <div class="control region-only">
-            <label for="regionSpan">Largura (casas)</label>
-            <select id="regionSpan">
-              <option value="2">2</option>
-              <option value="3">3</option>
-              <option value="4" selected>4</option>
-              <option value="5">5</option>
-              <option value="6">6</option>
-              <option value="7">7</option>
-            </select>
-          </div>
-          <div class="control switch region-only">
-            <input type="checkbox" id="regionHide" />
-            <label for="regionHide">Ocultar fora</label>
-          </div>
-        </div>
-      </section>
+      <div class="group play">
+        <button type="button" id="play" class="play-button">▶ Ouvir</button>
+        <select id="bpm" aria-label="Velocidade">
+          <option value="60">Lento</option>
+          <option value="110">Médio</option>
+          <option value="180">Rápido</option>
+        </select>
+      </div>
+    </section>
 
-      <!-- Um ou vários braços, conforme a opção "Fretboards separados" -->
-      <section class="boards" id="boards"></section>
-
-      <!-- Notas de cada escala, em linhas com a largura do braço -->
-      <section class="scale-info" id="scaleInfo" aria-live="polite"></section>
-
-      <section class="bottom-controls">
-        <div class="control switch">
-          <input type="checkbox" id="showDegrees" />
-          <label for="showDegrees">Mostrar graus</label>
-        </div>
-        <div class="control switch">
-          <input type="checkbox" id="leftHanded" />
-          <label for="leftHanded">Canhoto</label>
-        </div>
-        <div class="control switch">
-          <input type="checkbox" id="separateBoards" />
-          <label for="separateBoards">Fretboards separados</label>
-        </div>
-      </section>
-
-      <section class="legend">
-        <span class="legend-item"><span class="dot tonic-ring"></span> Tônica (anel dourado)</span>
-        <span class="legend-item"><span class="dot split"></span> Nota comum a 2+ escalas (dividida nas cores)</span>
-        <span class="legend-item">Cada escala tem sua cor — veja os nomes abaixo do braço.</span>
-      </section>
+    <div class="view-options">
+      <div class="region" id="region">
+        <label>Começa na casa <output id="regionLabel"></output>
+          <input type="range" id="regionStart" min="0" step="1" />
+        </label>
+        <label>Largura
+          <select id="regionSpan">
+            <option>2</option><option>3</option><option>4</option>
+            <option>5</option><option>6</option><option>7</option>
+          </select>
+          casas
+        </label>
+      </div>
+      <span class="hint" id="hint"></span>
+      <label class="check" id="hideWrap"><input type="checkbox" id="hideOutside" /> Esconder o resto</label>
+      <label class="check" id="separateWrap"><input type="checkbox" id="separateBoards" /> Um braço para cada escala</label>
     </div>
+
+    <!-- 3. O braço -->
+    <section id="boards" aria-label="Braço da guitarra"></section>
+    <p class="legend" id="legend"></p>
+
+    <!-- 4. O que tocar por baixo -->
+    <section class="chords" id="chordsSection" aria-labelledby="chordsTitle">
+      <div class="chords-head">
+        <h2 id="chordsTitle">Acordes da escala</h2>
+        <div class="segmented" id="chordSize" role="group" aria-label="Tipo de acorde">
+          <button type="button" data-value="3">Tríades</button>
+          <button type="button" data-value="4">Tétrades</button>
+        </div>
+      </div>
+      <p class="hint">Toque num acorde para ouvir e ver as notas dele no braço.</p>
+      <div class="chord-list" id="chords"></div>
+    </section>
   </main>
 
-  <footer>
-    <p>Feito para praticar escalas • clique nas notas para ouvir (se o áudio estiver disponível)</p>
-  </footer>
-
+  <script src="theory.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

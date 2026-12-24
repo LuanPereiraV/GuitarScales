@@ -1,595 +1,561 @@
 // ============================================================
-//  Escalas na Guitarra — lógica de teoria musical + render
+//  Interface: estado, desenho do braço, áudio e eventos.
+//  A teoria musical está em theory.js.
 // ============================================================
 
-// Notas cromáticas (usadas para converter nome <-> índice 0-11).
-const SHARP_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
-const FLAT_NOTES  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+// Cores usadas só quando há 2+ escalas sendo comparadas.
+const LAYER_COLORS = ['#1f6f8b', '#c2691b', '#6d4c9f', '#4c7a2b', '#a83a6b', '#6b6257'];
+const INLAY_FRETS = [3, 5, 7, 9, 12, 15, 17, 19, 21, 24];
+const DOUBLE_INLAY_FRETS = [12, 24];
+const STORAGE_KEY = 'escalas-guitarra';
 
-// Letras naturais e suas posições cromáticas, para grafar as notas.
-const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
-const LETTER_PITCH = [0, 2, 4, 5, 7, 9, 11];
-
-// Nas tônicas com dois nomes, qual preferir em caso de empate.
-const PREFERRED_TONIC = { 'C#': 'Db', 'D#': 'Eb', 'F#': 'F#', 'G#': 'Ab', 'A#': 'Bb' };
-
-// ------------------------------------------------------------
-//  Definição das escalas (intervalos em semitons a partir da tônica)
-//  e os graus correspondentes (para exibir 1, b3, 5, etc.)
-// ------------------------------------------------------------
-const SCALES = {
-  'major':            { name: 'Maior (Jônio)',          intervals: [0, 2, 4, 5, 7, 9, 11],     degrees: ['1', '2', '3', '4', '5', '6', '7'] },
-  'natural_minor':    { name: 'Menor Natural (Eólio)',  intervals: [0, 2, 3, 5, 7, 8, 10],     degrees: ['1', '2', 'b3', '4', '5', 'b6', 'b7'] },
-  'harmonic_minor':   { name: 'Menor Harmônica',        intervals: [0, 2, 3, 5, 7, 8, 11],     degrees: ['1', '2', 'b3', '4', '5', 'b6', '7'] },
-  'melodic_minor':    { name: 'Menor Melódica',         intervals: [0, 2, 3, 5, 7, 9, 11],     degrees: ['1', '2', 'b3', '4', '5', '6', '7'] },
-  'altered':          { name: 'Alterada (Super Lócrio)',intervals: [0, 1, 3, 4, 6, 8, 10],     degrees: ['1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7'] },
-
-  // --- Modos gregos ---
-  'ionian':           { name: 'Jônio (modo)',           intervals: [0, 2, 4, 5, 7, 9, 11],     degrees: ['1', '2', '3', '4', '5', '6', '7'] },
-  'dorian':           { name: 'Dórico',                 intervals: [0, 2, 3, 5, 7, 9, 10],     degrees: ['1', '2', 'b3', '4', '5', '6', 'b7'] },
-  'phrygian':         { name: 'Frígio',                 intervals: [0, 1, 3, 5, 7, 8, 10],     degrees: ['1', 'b2', 'b3', '4', '5', 'b6', 'b7'] },
-  'lydian':           { name: 'Lídio',                  intervals: [0, 2, 4, 6, 7, 9, 11],     degrees: ['1', '2', '3', '#4', '5', '6', '7'] },
-  'mixolydian':       { name: 'Mixolídio',              intervals: [0, 2, 4, 5, 7, 9, 10],     degrees: ['1', '2', '3', '4', '5', '6', 'b7'] },
-  'aeolian':          { name: 'Eólio',                  intervals: [0, 2, 3, 5, 7, 8, 10],     degrees: ['1', '2', 'b3', '4', '5', 'b6', 'b7'] },
-  'locrian':          { name: 'Lócrio',                 intervals: [0, 1, 3, 5, 6, 8, 10],     degrees: ['1', 'b2', 'b3', '4', 'b5', 'b6', 'b7'] },
-
-  // --- Pentatônicas e blues ---
-  'pentatonic_major': { name: 'Pentatônica Maior',      intervals: [0, 2, 4, 7, 9],            degrees: ['1', '2', '3', '5', '6'] },
-  'pentatonic_minor': { name: 'Pentatônica Menor',      intervals: [0, 3, 5, 7, 10],           degrees: ['1', 'b3', '4', '5', 'b7'] },
-  'blues_minor':      { name: 'Blues Menor',            intervals: [0, 3, 5, 6, 7, 10],        degrees: ['1', 'b3', '4', 'b5', '5', 'b7'] },
-  'blues_major':      { name: 'Blues Maior',            intervals: [0, 2, 3, 4, 7, 9],         degrees: ['1', '2', 'b3', '3', '5', '6'] },
-
-  // --- Simétricas e exóticas ---
-  'whole_tone':       { name: 'Tons Inteiros',          intervals: [0, 2, 4, 6, 8, 10],        degrees: ['1', '2', '3', '#4', '#5', 'b7'] },
-  'dim_whole_half':   { name: 'Diminuta (T-S)',         intervals: [0, 2, 3, 5, 6, 8, 9, 11],  degrees: ['1', '2', 'b3', '4', 'b5', 'b6', '6', '7'] },
-  'dim_half_whole':   { name: 'Diminuta (S-T)',         intervals: [0, 1, 3, 4, 6, 7, 9, 10],  degrees: ['1', 'b2', 'b3', '3', '#4', '5', '6', 'b7'] },
-  'phrygian_dominant':{ name: 'Frígio Dominante',       intervals: [0, 1, 4, 5, 7, 8, 10],     degrees: ['1', 'b2', '3', '4', '5', 'b6', 'b7'] },
-  'hungarian_minor':  { name: 'Menor Húngara',          intervals: [0, 2, 3, 6, 7, 8, 11],     degrees: ['1', '2', 'b3', '#4', '5', 'b6', '7'] },
-  'harmonic_major':   { name: 'Maior Harmônica',        intervals: [0, 2, 4, 5, 7, 8, 11],     degrees: ['1', '2', '3', '4', '5', 'b6', '7'] },
-};
-
-// Agrupamento das escalas para os menus.
-const SCALE_GROUPS = {
-  'Principais': ['major', 'natural_minor', 'harmonic_minor', 'melodic_minor', 'altered'],
-  'Modos Gregos': ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'],
-  'Pentatônicas / Blues': ['pentatonic_major', 'pentatonic_minor', 'blues_minor', 'blues_major'],
-  'Simétricas / Exóticas': ['whole_tone', 'dim_whole_half', 'dim_half_whole', 'phrygian_dominant', 'hungarian_minor', 'harmonic_major'],
-};
-
-// ------------------------------------------------------------
-//  Afinações (notas das cordas com a oitava, da grave para a aguda;
-//  invertemos na hora de mostrar — corda 1 em cima).
-// ------------------------------------------------------------
-const TUNINGS = {
-  'standard':    { name: 'Padrão (E A D G B E)',     notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
-  'drop_d':      { name: 'Drop D (D A D G B E)',     notes: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
-  'half_down':   { name: 'Meio tom abaixo (Eb...)',  notes: ['D#2', 'G#2', 'C#3', 'F#3', 'A#3', 'D#4'] },
-  'full_down':   { name: 'Um tom abaixo (D G C F A D)', notes: ['D2', 'G2', 'C3', 'F3', 'A3', 'D4'] },
-  'dadgad':      { name: 'DADGAD',                   notes: ['D2', 'A2', 'D3', 'G3', 'A3', 'D4'] },
-  'open_g':      { name: 'Open G (D G D G B D)',     notes: ['D2', 'G2', 'D3', 'G3', 'B3', 'D4'] },
-  'open_d':      { name: 'Open D (D A D F# A D)',    notes: ['D2', 'A2', 'D3', 'F#3', 'A3', 'D4'] },
-  'seven_string':{ name: '7 cordas (B E A D G B E)', notes: ['B1', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
-};
-
-// Casas que recebem marcadores de referência no braço.
-const MARKER_FRETS = [3, 5, 7, 9, 15, 17, 19, 21];
-const DOUBLE_MARKER_FRETS = [12, 24];
-
-// Paleta de cores das camadas (uma cor por escala sobreposta).
-// A tônica é marcada por um anel dourado, então evitamos dourado aqui.
-const LAYER_COLORS = [
-  '#2e9e86', // verde-azulado
-  '#4a86d8', // azul
-  '#d9863a', // laranja
-  '#a05cd0', // roxo
-  '#d04a78', // rosa
-  '#7fa83a', // verde-oliva
-];
-const MAX_LAYERS = LAYER_COLORS.length;
-
-// ------------------------------------------------------------
-//  Estado da aplicação
-// ------------------------------------------------------------
 const state = {
-  // Cada camada é uma escala sobreposta, com seu tom e tipo.
-  layers: [
-    { key: 'C', scale: 'major', color: LAYER_COLORS[0] },
-  ],
+  layers: [{ key: 'C', scale: 'major', color: LAYER_COLORS[0] }],
+  active: 0,            // escala que os botões de tom/tipo editam
   tuning: 'standard',
   frets: 15,
-  showDegrees: false,
+  labels: 'notes',      // 'notes' | 'degrees'
   leftHanded: false,
-  separateBoards: false, // um braço por escala (true) ou tudo sobreposto (false)
-  // "Box" de posição: janela do braço com largura/posição configuráveis.
-  region: {
-    enabled: false,
-    start: 5,        // casa inicial da janela
-    span: 4,         // quantidade de casas da janela
-    hideOutside: false, // esconder (true) ou apenas esmaecer (false) o que está fora
-  },
+  separateBoards: false,
+  view: 'all',          // 'all' | 'region' | número da posição (0..n-1)
+  region: { start: 5, span: 4 },
+  hideOutside: false,
+  chordSize: 3,
+  chord: null,          // índice do acorde destacado
+  bpm: 110,
 };
 
-// ------------------------------------------------------------
-//  Helpers de teoria
-// ------------------------------------------------------------
-function noteIndex(note) {
-  let i = SHARP_NOTES.indexOf(note);
-  if (i !== -1) return i;
-  return FLAT_NOTES.indexOf(note);
+const $ = (id) => document.getElementById(id);
+const activeLayer = () => state.layers[state.active];
+const comparing = () => state.layers.length > 1;
+const openStrings = () => TUNINGS[state.tuning].notes.map(midiNumber);
+// Acorde destacado no braço (nenhum ao comparar escalas).
+const activeChord = () =>
+  state.chord === null || comparing() ? null : chordsFor(activeLayer(), state.chordSize)[state.chord] ?? null;
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
 }
 
-// Converte 'E2', 'F#3'... em número MIDI (A4 = 69).
-function midiNumber(pitch) {
-  const [, name, octave] = pitch.match(/^([A-G][#b]?)(\d)$/);
-  return (Number(octave) + 1) * 12 + noteIndex(name);
+function button(className, text, onClick) {
+  const node = el('button', className, text);
+  node.type = 'button';
+  node.addEventListener('click', onClick);
+  return node;
 }
 
-// Grafa a escala a partir de uma tônica: cada grau usa a sua própria letra
-// (ex.: o b3 de G é sempre um tipo de B, portanto Bb e não A#).
-function spellFrom(tonic, scale) {
-  const rootLetter = LETTERS.indexOf(tonic[0]);
-  const root = noteIndex(tonic);
-  return scale.intervals.map((interval, i) => {
-    const degree = scale.degrees[i];
-    const letter = (rootLetter + parseInt(degree.replace(/\D/g, ''), 10) - 1) % 7;
-    const index = (root + interval) % 12;
-    const accidental = ((index - LETTER_PITCH[letter] + 18) % 12) - 6;
-    const sign = accidental > 0 ? '#' : 'b';
-    return {
-      index,
-      degree,
-      name: LETTERS[letter] + sign.repeat(Math.abs(accidental)),
-      // Dobrados pesam mais na escolha da tônica.
-      cost: Math.abs(accidental) > 1 ? 4 * Math.abs(accidental) : Math.abs(accidental),
-    };
+// ------------------------------------------------------------
+//  Salvar e restaurar (no navegador e no endereço da página)
+// ------------------------------------------------------------
+function serialize() {
+  const params = new URLSearchParams();
+  params.set('s', state.layers.map((l) => `${l.key}.${l.scale}`).join(','));
+  params.set('t', state.tuning);
+  params.set('c', state.frets);
+  params.set('p', state.view);
+  return params.toString();
+}
+
+function save() {
+  const { chord, ...saved } = state;
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saved)); } catch { /* modo privado */ }
+  history.replaceState(null, '', `#${serialize()}`);
+}
+
+// Aceita só valores conhecidos: o endereço pode ter sido editado à mão.
+function apply(data) {
+  if (!data || typeof data !== 'object') return;
+  if (Array.isArray(data.layers)) {
+    const layers = data.layers
+      .filter((l) => l && SHARP_NOTES.includes(l.key) && Object.hasOwn(SCALES, l.scale))
+      .slice(0, LAYER_COLORS.length)
+      .map((l, i) => ({ key: l.key, scale: l.scale, color: LAYER_COLORS[i] }));
+    if (layers.length) state.layers = layers;
+  }
+  if (Object.hasOwn(TUNINGS, data.tuning)) state.tuning = data.tuning;
+  if ([12, 15, 18, 22, 24].includes(data.frets)) state.frets = data.frets;
+  if (['notes', 'degrees'].includes(data.labels)) state.labels = data.labels;
+  if (data.view === 'all' || data.view === 'region' || (Number.isInteger(data.view) && data.view >= 0)) {
+    state.view = data.view;
+  }
+  if ([3, 4].includes(data.chordSize)) state.chordSize = data.chordSize;
+  if ([60, 110, 180].includes(data.bpm)) state.bpm = data.bpm;
+  ['leftHanded', 'separateBoards', 'hideOutside'].forEach((k) => {
+    if (typeof data[k] === 'boolean') state[k] = data[k];
+  });
+  const { start, span } = data.region ?? {};
+  if (Number.isInteger(start) && start >= 0) state.region.start = start;
+  if (Number.isInteger(span) && span >= 2 && span <= 7) state.region.span = span;
+  if (Number.isInteger(data.active)) state.active = data.active;
+  state.active = Math.min(Math.max(state.active, 0), state.layers.length - 1);
+}
+
+function restore() {
+  try { apply(JSON.parse(localStorage.getItem(STORAGE_KEY))); } catch { /* sem dados salvos */ }
+  const params = new URLSearchParams(location.hash.slice(1));
+  if (!params.has('s')) return;
+  const view = params.get('p');
+  apply({
+    layers: params.get('s').split(',').map((part) => {
+      const [key, scale] = part.split('.');
+      return { key, scale };
+    }),
+    tuning: params.get('t'),
+    frets: Number(params.get('c')),
+    view: /^\d$/.test(view) ? Number(view) : view,
   });
 }
 
-// Notas de uma camada, escolhendo entre C#/Db (etc.) a grafia mais simples.
-function spellScale(layer) {
-  const scale = SCALES[layer.scale];
-  const index = noteIndex(layer.key);
-  const candidates = [...new Set([SHARP_NOTES[index], FLAT_NOTES[index]])];
-  const preferred = PREFERRED_TONIC[layer.key];
-  candidates.sort((a, b) => (b === preferred) - (a === preferred));
-  const total = (notes) => notes.reduce((sum, n) => sum + n.cost, 0);
-  return candidates
-    .map(tonic => spellFrom(tonic, scale))
-    .reduce((best, notes) => (total(notes) < total(best) ? notes : best));
+// ------------------------------------------------------------
+//  Áudio
+// ------------------------------------------------------------
+let audioCtx = null;
+function playNote(midi, duration = 0.8, volume = 0.3) {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state !== 'running') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.value = 440 * Math.pow(2, (midi - 69) / 12);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start();
+    osc.stop(now + duration);
+  } catch {
+    /* áudio indisponível */
+  }
 }
 
-// Título da camada com a tônica já grafada (ex.: "Db Maior").
-function layerTitle(layer) {
-  return `${spellScale(layer)[0].name} ${SCALES[layer.scale].name}`;
+let playTimer = null;
+
+function stopPlaying() {
+  clearTimeout(playTimer);
+  playTimer = null;
+  document.querySelectorAll('.playing').forEach((n) => n.classList.remove('playing'));
+  $('play').textContent = '▶ Ouvir';
 }
 
-// Para cada nota cromática (0-11), lista quais camadas a contêm.
-// `layerList` é um array de camadas: { key, scale, color }.
-// Retorna array indexado por nota -> [{ color, name, degree, isTonic, layer }]
-function buildHitTable(layerList) {
+// Sobe e desce a posição ou o trecho escolhido; no braço todo, uma oitava a partir da tônica.
+function sequenceToPlay() {
+  const layer = activeLayer();
+  const open = openStrings();
+  let up;
+  if (typeof state.view === 'number') {
+    up = currentPositions()[state.view].cells.map(({ s, f }) => ({ midi: open[s] + f, s, f }));
+  } else if (state.view === 'region') {
+    const { start, span } = state.region;
+    const inScale = new Set(spellScale(layer).map((n) => n.index));
+    up = open.flatMap((openMidi, s) => Array.from({ length: span }, (_, i) => ({ midi: openMidi + start + i, s, f: start + i })))
+      .filter((n) => inScale.has(mod12(n.midi)));
+  } else {
+    const root = open[0] + mod12(noteIndex(layer.key) - open[0]);
+    up = [...SCALES[layer.scale].intervals, 12].map((i) => ({ midi: root + i }));
+  }
+  up = up.sort((a, b) => a.midi - b.midi).filter((n, i, all) => n.midi !== all[i - 1]?.midi);
+  return [...up, ...up.slice(0, -1).reverse()];
+}
+
+function playScale() {
+  if (playTimer) return stopPlaying();
+  const sequence = sequenceToPlay();
+  const interval = 60000 / state.bpm;
+  $('play').textContent = '■ Parar';
+
+  const step = (i) => {
+    document.querySelectorAll('.playing').forEach((n) => n.classList.remove('playing'));
+    if (i === sequence.length) return stopPlaying();
+    const { midi, s, f } = sequence[i];
+    playNote(midi, Math.min(0.8, (interval / 1000) * 1.6));
+    const where = s === undefined ? `[data-midi="${midi}"]` : `[data-pos="${s}:${f}"]`;
+    document.querySelectorAll(`.note${where}`).forEach((n) => n.classList.add('playing'));
+    playTimer = setTimeout(step, interval, i + 1);
+  };
+  step(0);
+}
+
+function playChord(chord) {
+  const open = openStrings();
+  const root = open[0] + mod12(chord.root - open[0]) + 12;
+  chord.tones.forEach((tone, i) => {
+    setTimeout(playNote, i * 70, root + mod12(tone.index - chord.root), 1.4, 0.18);
+  });
+}
+
+// ------------------------------------------------------------
+//  Braço
+// ------------------------------------------------------------
+function currentPositions() {
+  return positionsFor(activeLayer(), TUNINGS[state.tuning].notes, 24);
+}
+
+// O que fica em foco: posição, trecho livre ou o braço todo.
+function focusArea() {
+  if (state.view === 'region') {
+    const { start, span } = state.region;
+    return { from: start, to: start + span - 1, has: (s, f) => f >= start && f < start + span };
+  }
+  if (typeof state.view === 'number') {
+    const position = currentPositions()[state.view];
+    const cells = new Set(position.cells.map((c) => `${c.s}:${c.f}`));
+    return { from: position.from, to: position.to, has: (s, f) => cells.has(`${s}:${f}`) };
+  }
+  return null;
+}
+
+// Para cada nota (0-11), quais das escalas mostradas a contêm.
+function hitTable(layers) {
   const table = Array.from({ length: 12 }, () => []);
-  layerList.forEach((layer) => {
-    spellScale(layer).forEach(({ index, name, degree }, i) => {
-      table[index].push({ color: layer.color, name, degree, isTonic: i === 0, layer });
+  layers.forEach((layer) => {
+    spellScale(layer).forEach((note, i) => {
+      table[note.index].push({ ...note, isTonic: i === 0, layer });
     });
   });
   return table;
 }
 
-// Gradiente de "pizza" para notas presentes em várias escalas.
-function conicBackground(colors) {
-  const n = colors.length;
-  const step = 360 / n;
-  const stops = colors
-    .map((c, i) => `${c} ${(i * step).toFixed(2)}deg ${((i + 1) * step).toFixed(2)}deg`)
-    .join(', ');
-  return `conic-gradient(from -90deg, ${stops})`;
+function buildNote(hits, chord) {
+  const note = el('button', 'note');
+  note.type = 'button';
+  const [first] = hits;
+  const chordTone = chord?.tones.find((t) => t.index === first.index);
+
+  if (comparing()) {
+    const colors = hits.map((h) => h.layer.color);
+    const step = 360 / colors.length;
+    note.style.background = colors.length === 1
+      ? colors[0]
+      : `conic-gradient(from -90deg, ${colors.map((c, i) => `${c} ${i * step}deg ${(i + 1) * step}deg`).join(', ')})`;
+  }
+  // Com um acorde escolhido, o destaque passa a ser a fundamental dele.
+  const isRoot = chord ? chord.root === first.index : hits.some((h) => h.isTonic);
+  if (isRoot) note.classList.add('tonic');
+
+  const sameDegree = hits.every((h) => h.degree === first.degree);
+  note.textContent = state.labels === 'degrees' && sameDegree ? first.degree : (chordTone ?? first).name;
+  note.title = hits.map((h) => `${scaleTitle(h.layer)}: ${h.name}, grau ${h.degree}`).join('\n');
+  return note;
 }
 
-// ------------------------------------------------------------
-//  Áudio simples (clique para ouvir a nota)
-// ------------------------------------------------------------
-let audioCtx = null;
-function playNote(midi) {
-  try {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state !== 'running') audioCtx.resume();
-    const freq = 440 * Math.pow(2, (midi - 69) / 12);
+function buildBoard(layers) {
+  const tuning = TUNINGS[state.tuning].notes;
+  const open = openStrings();
+  const table = hitTable(layers);
+  const focus = focusArea();
+  const chord = activeChord();
+  const frets = Math.max(state.frets, focus?.to ?? 0);
+  const inlayRow = tuning.length - 1 - Math.floor(tuning.length / 2);
 
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.3, audioCtx.currentTime + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.8);
-    osc.connect(gain).connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + 0.8);
-  } catch (e) {
-    /* áudio indisponível — ignora silenciosamente */
-  }
-}
+  const board = el('div', 'board');
+  board.style.setProperty('--frets', frets);
+  if (tuning.length % 2) board.classList.add('odd-strings');
 
-// ------------------------------------------------------------
-//  Render do braço
-// ------------------------------------------------------------
-// Constrói e devolve um elemento .fretboard para a lista de camadas dada.
-function buildFretboard(layerList) {
-  const board = document.createElement('div');
-  board.className = 'fretboard';
+  // Da corda aguda (em cima) para a grave (embaixo).
+  for (let s = tuning.length - 1; s >= 0; s--) {
+    const row = el('div', 'string');
+    row.style.setProperty('--gauge', `${1 + ((tuning.length - 1 - s) * 2) / (tuning.length - 1)}px`);
+    row.appendChild(el('span', 'string-name', tuning[s].replace(/\d/, '')));
 
-  const hitTable = buildHitTable(layerList);
+    for (let f = 0; f <= frets; f++) {
+      const cell = el('div', f === 0 ? 'fret open' : 'fret');
+      if (s === inlayRow && INLAY_FRETS.includes(f)) {
+        cell.classList.add(DOUBLE_INLAY_FRETS.includes(f) ? 'inlay-double' : 'inlay');
+      }
+      if (state.view === 'region' && f >= focus.from && f <= focus.to) cell.classList.add('in-region');
 
-  const tuning = TUNINGS[state.tuning];
-  const stringsTopToBottom = [...tuning.notes].reverse();
-  const totalStrings = stringsTopToBottom.length;
-  const numFrets = state.frets;
-
-  board.style.setProperty('--num-frets', numFrets);
-  board.classList.toggle('left-handed', state.leftHanded);
-  board.classList.toggle('odd-strings', totalStrings % 2 === 1);
-
-  // Limites da região (box de posição).
-  const region = state.region;
-  const regStart = region.start;
-  const regEnd = region.start + region.span - 1;
-  const inRegion = (f) => f >= regStart && f <= regEnd;
-
-  // ----- Linha de números das casas (topo) -----
-  const fretNumbersRow = document.createElement('div');
-  fretNumbersRow.className = 'fret-numbers';
-  const nutLabel = document.createElement('div');
-  nutLabel.className = 'fret-num nut-label';
-  nutLabel.textContent = '0';
-  fretNumbersRow.appendChild(nutLabel);
-  for (let f = 1; f <= numFrets; f++) {
-    const fn = document.createElement('div');
-    fn.className = 'fret-num';
-    if (MARKER_FRETS.includes(f) || DOUBLE_MARKER_FRETS.includes(f)) {
-      fn.classList.add('marker-fret');
+      const midi = open[s] + f;
+      const hits = table[mod12(midi)];
+      const muted = (focus && !focus.has(s, f)) || (chord && !chord.tones.some((t) => t.index === mod12(midi)));
+      if (hits.length && !(muted && state.hideOutside)) {
+        const note = buildNote(hits, chord);
+        note.classList.toggle('muted', Boolean(muted));
+        note.dataset.midi = muted ? '' : midi;
+        note.dataset.pos = `${s}:${f}`;
+        note.addEventListener('click', () => playNote(midi));
+        cell.appendChild(note);
+      }
+      row.appendChild(cell);
     }
-    if (region.enabled && inRegion(f)) fn.classList.add('region-num');
-    fn.textContent = f;
-    fretNumbersRow.appendChild(fn);
+    board.appendChild(row);
   }
-  board.appendChild(fretNumbersRow);
 
-  // ----- Cada corda -----
-  stringsTopToBottom.forEach((openNote, stringPos) => {
-    const stringRow = document.createElement('div');
-    stringRow.className = 'string-row';
-
-    const openMidi = midiNumber(openNote);
-
-    for (let f = 0; f <= numFrets; f++) {
-      const chromatic = (openMidi + f) % 12;
-      const cell = document.createElement('div');
-      cell.className = f === 0 ? 'fret-cell open-cell' : 'fret-cell';
-
-      // Marcadores de referência no braço.
-      if (f > 0 && stringPos === Math.floor(totalStrings / 2)) {
-        if (DOUBLE_MARKER_FRETS.includes(f)) cell.classList.add('inlay-double');
-        else if (MARKER_FRETS.includes(f)) cell.classList.add('inlay');
-      }
-
-      // Destaque visual da região (faixa vertical com bordas).
-      const cellInRegion = region.enabled && inRegion(f);
-      if (cellInRegion) {
-        cell.classList.add('region-cell');
-        if (f === regStart) cell.classList.add('region-start');
-        if (f === regEnd) cell.classList.add('region-end');
-      }
-
-      const hits = hitTable[chromatic];
-      // Fora da região com "Ocultar fora" ativo: não desenha a nota.
-      const skipNote = region.enabled && !cellInRegion && region.hideOutside;
-      if (hits.length > 0 && !skipNote) {
-        const noteEl = document.createElement('button');
-        noteEl.className = 'note';
-        if (region.enabled && !cellInRegion) noteEl.classList.add('dimmed');
-
-        const isTonic = hits.some(h => h.isTonic);
-        if (isTonic) noteEl.classList.add('tonic');
-
-        // Cor de fundo: sólida (1 escala) ou "pizza" (notas comuns).
-        if (hits.length === 1) {
-          noteEl.style.background = hits[0].color;
-        } else {
-          noteEl.classList.add('shared');
-          noteEl.style.background = conicBackground(hits.map(h => h.color));
-        }
-
-        // Rótulo: grau, se todas as escalas concordarem; senão, nome da nota
-        // (na grafia da primeira escala que a contém).
-        const sameDegree = hits.every(h => h.degree === hits[0].degree);
-        noteEl.textContent = state.showDegrees && sameDegree ? hits[0].degree : hits[0].name;
-
-        // Tooltip detalhando a qual escala/grau a nota pertence.
-        noteEl.title = hits
-          .map(h => `${layerTitle(h.layer)}: ${h.name}, grau ${h.degree}${h.isTonic ? ' (tônica)' : ''}`)
-          .join('  •  ');
-
-        noteEl.addEventListener('click', () => playNote(openMidi + f));
-        cell.appendChild(noteEl);
-      }
-
-      stringRow.appendChild(cell);
-    }
-
-    board.appendChild(stringRow);
-  });
-
+  const numbers = el('div', 'fret-numbers');
+  numbers.appendChild(el('span', 'string-name'));
+  for (let f = 0; f <= frets; f++) {
+    numbers.appendChild(el('span', INLAY_FRETS.includes(f) ? 'marked' : '', f));
+  }
+  board.appendChild(numbers);
   return board;
 }
 
-// Renderiza um ou vários braços, conforme a opção "Fretboards separados".
 function renderBoards() {
-  const container = document.getElementById('boards');
-  // Guarda a rolagem de cada braço para não "pular" ao redesenhar.
-  const scrolls = [...container.querySelectorAll('.fretboard-scroll')].map(el => el.scrollLeft);
-  container.innerHTML = '';
+  const container = $('boards');
+  const offsets = [...container.querySelectorAll('.scroller')].map((n) => n.scrollLeft);
+  container.replaceChildren();
 
-  if (state.separateBoards) {
-    // Um braço por escala, cada um com seu título.
-    state.layers.forEach(layer => {
-      const block = document.createElement('div');
-      block.className = 'board-block';
+  const groups = comparing() && state.separateBoards ? state.layers.map((l) => [l]) : [state.layers];
+  groups.forEach((layers) => {
+    if (groups.length > 1) {
+      const title = el('h3', 'board-title', scaleTitle(layers[0]));
+      title.style.setProperty('--color', layers[0].color);
+      container.appendChild(title);
+    }
+    const scroller = el('div', 'scroller');
+    scroller.dir = state.leftHanded ? 'rtl' : 'ltr';
+    scroller.appendChild(buildBoard(layers));
+    container.appendChild(scroller);
+  });
 
-      const title = document.createElement('div');
-      title.className = 'board-title';
-      title.style.setProperty('--layer-color', layer.color);
-      title.innerHTML = `<span class="info-swatch"></span>${layerTitle(layer)}`;
-      block.appendChild(title);
+  container.querySelectorAll('.scroller').forEach((n, i) => { n.scrollLeft = offsets[i] ?? 0; });
+}
 
-      const scroll = document.createElement('div');
-      scroll.className = 'fretboard-scroll';
-      scroll.appendChild(buildFretboard([layer]));
-      block.appendChild(scroll);
+// Em telas estreitas, leva o braço até o trecho em foco.
+function scrollToFocus() {
+  const focus = focusArea();
+  if (!focus) return;
+  document.querySelectorAll('.scroller').forEach((scroller) => {
+    const cell = scroller.querySelector('.string').children[focus.from + 1];
+    const name = scroller.querySelector('.string-name');
+    const box = cell.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    scroller.scrollLeft += state.leftHanded
+      ? box.right - (view.right - name.offsetWidth)
+      : box.left - (view.left + name.offsetWidth);
+  });
+}
 
-      container.appendChild(block);
+// ------------------------------------------------------------
+//  Controles
+// ------------------------------------------------------------
+function renderTabs() {
+  const tabs = $('tabs');
+  tabs.replaceChildren();
+
+  if (comparing()) {
+    state.layers.forEach((layer, i) => {
+      const tab = el('span', 'tab');
+      tab.style.setProperty('--color', layer.color);
+      tab.classList.toggle('active', i === state.active);
+      const select = button('tab-select', scaleTitle(layer), () => change(() => { state.active = i; }));
+      select.setAttribute('aria-pressed', i === state.active);
+      const remove = button('tab-remove', '×', () => change(() => {
+        state.layers.splice(i, 1);
+        if (state.active >= i && state.active > 0) state.active--;
+      }));
+      remove.setAttribute('aria-label', `Remover ${scaleTitle(layer)}`);
+      tab.append(select, remove);
+      tabs.appendChild(tab);
     });
-  } else {
-    // Um único braço com todas as escalas sobrepostas.
-    const scroll = document.createElement('div');
-    scroll.className = 'fretboard-scroll';
-    scroll.appendChild(buildFretboard(state.layers));
-    container.appendChild(scroll);
   }
 
-  container.querySelectorAll('.fretboard-scroll').forEach((el, i) => {
-    el.scrollLeft = scrolls[i] ?? 0;
+  if (state.layers.length < LAYER_COLORS.length) {
+    tabs.appendChild(button('add-scale', '+ Comparar com outra escala', () => change(() => {
+      const color = LAYER_COLORS.find((c) => state.layers.every((l) => l.color !== c));
+      const { key } = activeLayer();
+      state.layers.push({ key, scale: 'pentatonic_minor', color });
+      state.active = state.layers.length - 1;
+    })));
+  }
+}
+
+function renderNotes() {
+  const list = $('notes');
+  list.replaceChildren();
+  const open = openStrings();
+  const root = open[0] + mod12(noteIndex(activeLayer().key) - open[0]) + 12;
+
+  spellScale(activeLayer()).forEach((note, i) => {
+    const item = button(i === 0 ? 'degree tonic' : 'degree', undefined, () => playNote(root + note.interval));
+    item.append(el('strong', '', note.name), el('small', '', note.degree));
+    list.appendChild(item);
   });
 }
 
-// ------------------------------------------------------------
-//  Info textual das escalas (uma por camada)
-// ------------------------------------------------------------
-function renderScaleInfo() {
-  const info = document.getElementById('scaleInfo');
-  info.innerHTML = state.layers.map((layer) => {
-    const noteList = spellScale(layer).map(({ name, degree }, i) =>
-      `<span class="info-note${i === 0 ? ' info-tonic' : ''}">${name}<small>${degree}</small></span>`
-    ).join('');
+function renderViews() {
+  const views = $('views');
+  const focused = document.activeElement?.closest('#views') ? document.activeElement.dataset.value : null;
+  views.replaceChildren();
 
-    return `
-      <div class="info-scale" style="--layer-color: ${layer.color}">
-        <span class="info-scale-label"><span class="info-swatch"></span>${layerTitle(layer)}:</span>
-        <div class="info-notes">${noteList}</div>
-      </div>`;
-  }).join('');
-}
-
-// ------------------------------------------------------------
-//  Selects reutilizáveis
-// ------------------------------------------------------------
-function buildKeySelect(selected, onChange) {
-  const sel = document.createElement('select');
-  sel.className = 'layer-key';
-  SHARP_NOTES.forEach(n => {
-    const opt = document.createElement('option');
-    opt.value = n;
-    const flat = FLAT_NOTES[SHARP_NOTES.indexOf(n)];
-    opt.textContent = flat !== n ? `${n} / ${flat}` : n;
-    sel.appendChild(opt);
-  });
-  sel.value = selected;
-  sel.addEventListener('change', e => onChange(e.target.value));
-  return sel;
-}
-
-function buildScaleSelect(selected, onChange) {
-  const sel = document.createElement('select');
-  sel.className = 'layer-scale';
-  Object.entries(SCALE_GROUPS).forEach(([groupName, keys]) => {
-    const og = document.createElement('optgroup');
-    og.label = groupName;
-    keys.forEach(k => {
-      const opt = document.createElement('option');
-      opt.value = k;
-      opt.textContent = SCALES[k].name;
-      og.appendChild(opt);
+  const option = (value, text, title) => {
+    const node = button('', text, () => {
+      change(() => { state.view = value; });
+      scrollToFocus();
     });
-    sel.appendChild(og);
-  });
-  sel.value = selected;
-  sel.addEventListener('change', e => onChange(e.target.value));
-  return sel;
+    node.dataset.value = value;
+    node.title = title;
+    node.setAttribute('aria-pressed', state.view === value);
+    views.appendChild(node);
+    if (String(value) === focused) node.focus({ preventScroll: true });
+  };
+
+  option('all', 'Tudo', 'O braço todo');
+  if (!comparing()) {
+    currentPositions().forEach((p, i) => option(i, i + 1, `Casas ${p.from} a ${p.to}, começa em ${p.start}`));
+  }
+  option('region', 'Trecho', 'Escolha um trecho do braço');
 }
 
-function makeControl(labelText, selectEl, id) {
-  const ctrl = document.createElement('div');
-  ctrl.className = 'control';
-  const label = document.createElement('label');
-  label.textContent = labelText;
-  label.htmlFor = id;
-  selectEl.id = id;
-  ctrl.appendChild(label);
-  ctrl.appendChild(selectEl);
-  return ctrl;
-}
+function renderChords() {
+  const chords = comparing() ? [] : chordsFor(activeLayer(), state.chordSize);
+  $('chordsSection').hidden = chords.length === 0;
+  const list = $('chords');
+  list.replaceChildren();
 
-// ------------------------------------------------------------
-//  Render dos controles de camadas (escalas sobrepostas)
-// ------------------------------------------------------------
-function renderLayers() {
-  const container = document.getElementById('scaleLayers');
-  container.innerHTML = '';
-
-  state.layers.forEach((layer, li) => {
-    const block = document.createElement('div');
-    block.className = 'layer';
-    block.style.setProperty('--layer-color', layer.color);
-
-    // Cabeçalho do card: cor + nome + remover
-    const head = document.createElement('div');
-    head.className = 'layer-head';
-
-    const swatch = document.createElement('span');
-    swatch.className = 'layer-color';
-    head.appendChild(swatch);
-
-    const name = document.createElement('span');
-    name.className = 'layer-name';
-    name.textContent = `Escala ${li + 1}`;
-    head.appendChild(name);
-
-    if (state.layers.length > 1) {
-      const rm = document.createElement('button');
-      rm.className = 'remove-layer';
-      rm.textContent = '×';
-      rm.title = 'Remover esta escala';
-      rm.addEventListener('click', () => {
-        state.layers.splice(li, 1);
-        renderLayers();
-        update();
-      });
-      head.appendChild(rm);
-    }
-    block.appendChild(head);
-
-    block.appendChild(makeControl('Tom', buildKeySelect(layer.key, v => {
-      layer.key = v;
-      update();
-    }), `layerKey${li}`));
-    block.appendChild(makeControl('Escala', buildScaleSelect(layer.scale, v => {
-      layer.scale = v;
-      update();
-    }), `layerScale${li}`));
-
-    container.appendChild(block);
-  });
-
-  const addBtn = document.getElementById('addLayer');
-  addBtn.disabled = state.layers.length >= MAX_LAYERS;
-  addBtn.title = addBtn.disabled
-    ? `Máximo de ${MAX_LAYERS} escalas`
-    : 'Adicionar outra escala (sobreposição)';
-}
-
-// ------------------------------------------------------------
-//  Selects globais (afinação / casas) + eventos
-// ------------------------------------------------------------
-function populateGlobalSelectors() {
-  const tuningSel = document.getElementById('tuning');
-  Object.entries(TUNINGS).forEach(([k, t]) => {
-    const opt = document.createElement('option');
-    opt.value = k;
-    opt.textContent = t.name;
-    tuningSel.appendChild(opt);
-  });
-  tuningSel.value = state.tuning;
-}
-
-// Sincroniza os controles da região com o estado (limites, rótulo, habilitado).
-function updateRegionUI() {
-  const region = state.region;
-  const startSlider = document.getElementById('regionStart');
-  const maxStart = Math.max(0, state.frets - region.span + 1);
-
-  startSlider.max = maxStart;
-  if (region.start > maxStart) region.start = maxStart;
-  startSlider.value = region.start;
-
-  const end = region.start + region.span - 1;
-  document.getElementById('regionLabel').textContent = region.enabled
-    ? `(casas ${region.start}–${end})`
-    : '';
-
-  // Habilita/desabilita os controles dependentes do toggle.
-  document.querySelectorAll('.region-only').forEach(el => {
-    el.classList.toggle('disabled', !region.enabled);
-  });
-  startSlider.disabled = !region.enabled;
-  document.getElementById('regionSpan').disabled = !region.enabled;
-  document.getElementById('regionHide').disabled = !region.enabled;
-}
-
-function bindEvents() {
-  document.getElementById('addLayer').addEventListener('click', () => {
-    if (state.layers.length >= MAX_LAYERS) return;
-    // Nova camada começa como a pentatônica menor do mesmo tom da primeira.
-    const base = state.layers[0];
-    // Primeira cor livre: cada escala mantém a sua mesmo se outra for removida.
-    const color = LAYER_COLORS.find(c => state.layers.every(l => l.color !== c));
-    state.layers.push({ key: base.key, scale: 'pentatonic_minor', color });
-    renderLayers();
-    update();
-  });
-  document.getElementById('tuning').addEventListener('change', e => {
-    state.tuning = e.target.value;
-    renderBoards();
-  });
-  document.getElementById('frets').addEventListener('change', e => {
-    state.frets = parseInt(e.target.value, 10);
-    updateRegionUI(); // re-limita a posição da região ao novo nº de casas
-    renderBoards();
-  });
-  document.getElementById('showDegrees').addEventListener('change', e => {
-    state.showDegrees = e.target.checked;
-    renderBoards();
-  });
-  document.getElementById('leftHanded').addEventListener('change', e => {
-    state.leftHanded = e.target.checked;
-    renderBoards();
-  });
-  document.getElementById('separateBoards').addEventListener('change', e => {
-    state.separateBoards = e.target.checked;
-    renderBoards();
-  });
-
-  // ----- Região do braço -----
-  document.getElementById('regionEnabled').addEventListener('change', e => {
-    state.region.enabled = e.target.checked;
-    updateRegionUI();
-    renderBoards();
-  });
-  document.getElementById('regionStart').addEventListener('input', e => {
-    state.region.start = parseInt(e.target.value, 10);
-    updateRegionUI();
-    renderBoards();
-  });
-  document.getElementById('regionSpan').addEventListener('change', e => {
-    state.region.span = parseInt(e.target.value, 10);
-    updateRegionUI();
-    renderBoards();
-  });
-  document.getElementById('regionHide').addEventListener('change', e => {
-    state.region.hideOutside = e.target.checked;
-    renderBoards();
+  chords.forEach((chord, i) => {
+    const node = button('chord', undefined, () => {
+      const selected = state.chord !== i;
+      change(() => { state.chord = selected ? i : null; }, { keepChord: true });
+      $('chords').children[i].focus({ preventScroll: true });
+      if (selected) playChord(chord);
+    });
+    node.setAttribute('aria-pressed', state.chord === i);
+    node.append(
+      el('small', '', chord.numeral),
+      el('strong', '', chord.name),
+      el('span', '', chord.tones.map((t) => t.name).join(' ')),
+    );
+    list.appendChild(node);
   });
 }
 
-function update() {
-  renderScaleInfo();
+function renderTexts() {
+  let hint = '';
+  if (typeof state.view === 'number') {
+    const { from, to, start } = currentPositions()[state.view];
+    hint = `Casas ${from} a ${to}, começando em ${start} na corda mais grave.`;
+  }
+  $('hint').textContent = hint;
+
+  const chord = activeChord();
+  $('legend').textContent = chord
+    ? `Mostrando ${chord.name}. Em destaque, a fundamental do acorde.`
+    : comparing()
+      ? 'Cada escala tem uma cor; notas em comum são divididas. O contorno marca as tônicas.'
+      : 'Em vermelho, as tônicas. Toque numa nota para ouvir.';
+}
+
+function renderControls() {
+  const layer = activeLayer();
+  document.body.classList.toggle('comparing', comparing());
+
+  const press = (id, value) => $(id).querySelectorAll('button')
+    .forEach((b) => b.setAttribute('aria-pressed', b.dataset.value === String(value)));
+  press('keys', layer.key);
+  press('labels', state.labels);
+  press('chordSize', state.chordSize);
+
+  $('scale').value = layer.scale;
+  $('tuning').value = state.tuning;
+  $('frets').value = state.frets;
+  $('bpm').value = state.bpm;
+  $('leftHanded').checked = state.leftHanded;
+  $('separateBoards').checked = state.separateBoards;
+  $('hideOutside').checked = state.hideOutside;
+
+  const { span } = state.region;
+  const maxStart = state.frets - span + 1;
+  state.region.start = Math.min(state.region.start, maxStart);
+  $('regionStart').max = maxStart;
+  $('regionStart').value = state.region.start;
+  $('regionSpan').value = span;
+  $('regionLabel').textContent = state.region.start;
+
+  $('region').hidden = state.view !== 'region';
+  $('hideWrap').hidden = state.view === 'all' && activeChord() === null;
+  $('separateWrap').hidden = !comparing();
+}
+
+function render() {
+  // A posição pode deixar de existir ao trocar de escala ou ao comparar.
+  if (typeof state.view === 'number' && (comparing() || state.view >= currentPositions().length)) {
+    state.view = 'all';
+  }
+  renderControls();
+  renderTabs();
+  renderNotes();
+  renderViews();
+  renderChords();
+  renderTexts();
   renderBoards();
 }
 
+// Toda mudança passa por aqui: aplica, redesenha e salva.
+function change(mutate, { keepChord = false } = {}) {
+  stopPlaying();
+  if (!keepChord) state.chord = null;
+  mutate();
+  render();
+  save();
+}
+
 // ------------------------------------------------------------
-//  Start
+//  Início
 // ------------------------------------------------------------
-populateGlobalSelectors();
-renderLayers();
-bindEvents();
-updateRegionUI();
-update();
+function setup() {
+  SHARP_NOTES.forEach((note, i) => {
+    const key = button('', undefined, () => change(() => { activeLayer().key = note; }));
+    key.dataset.value = note;
+    key.appendChild(el('span', '', note));
+    if (FLAT_NOTES[i] !== note) key.appendChild(el('span', 'alt', FLAT_NOTES[i]));
+    $('keys').appendChild(key);
+  });
+
+  Object.entries(SCALE_GROUPS).forEach(([label, ids]) => {
+    const group = el('optgroup');
+    group.label = label;
+    ids.forEach((id) => group.appendChild(new Option(SCALES[id].name, id)));
+    $('scale').appendChild(group);
+  });
+  Object.entries(TUNINGS).forEach(([id, t]) => $('tuning').appendChild(new Option(t.name, id)));
+
+  const onChange = (id, mutate, options) =>
+    $(id).addEventListener('change', (e) => change(() => mutate(e.target), options));
+  onChange('scale', (t) => { activeLayer().scale = t.value; });
+  onChange('tuning', (t) => { state.tuning = t.value; });
+  onChange('frets', (t) => { state.frets = Number(t.value); });
+  onChange('bpm', (t) => { state.bpm = Number(t.value); }, { keepChord: true });
+  onChange('leftHanded', (t) => { state.leftHanded = t.checked; }, { keepChord: true });
+  onChange('separateBoards', (t) => { state.separateBoards = t.checked; });
+  onChange('hideOutside', (t) => { state.hideOutside = t.checked; }, { keepChord: true });
+  onChange('regionSpan', (t) => { state.region.span = Number(t.value); }, { keepChord: true });
+  $('regionStart').addEventListener('input', (e) => {
+    change(() => { state.region.start = Number(e.target.value); }, { keepChord: true });
+    scrollToFocus();
+  });
+
+  const onPick = (id, mutate) => $(id).addEventListener('click', (e) => {
+    const value = e.target.closest('button')?.dataset.value;
+    if (value) change(() => mutate(value), { keepChord: true });
+  });
+  onPick('labels', (value) => { state.labels = value; });
+  onPick('chordSize', (value) => { state.chordSize = Number(value); });
+  $('play').addEventListener('click', playScale);
+
+  // Fecha os ajustes ao clicar fora ou apertar Esc.
+  document.addEventListener('click', (e) => {
+    if (!$('settings').contains(e.target)) $('settings').open = false;
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') $('settings').open = false;
+  });
+
+  window.addEventListener('hashchange', () => {
+    if (location.hash.slice(1) === serialize()) return;
+    stopPlaying();
+    state.chord = null;
+    restore();
+    render();
+  });
+}
+
+setup();
+restore();
+render();
+save();
+scrollToFocus();
