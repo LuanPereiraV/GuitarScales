@@ -6,7 +6,8 @@ Não precisa de instalação nem servidor — é só abrir o `index.html` no nav
 ## Funcionalidades
 
 - **Escolha do tom (tônica):** todas as 12 notas cromáticas.
-- **Tônicas destacadas:** a nota raiz da escala aparece em vermelho em todo o braço.
+- **Tônicas destacadas:** a nota raiz da escala ganha um anel dourado em todo o braço.
+- **Grafia correta das notas:** cada grau usa a sua letra (Sol menor mostra Bb e Eb, não A# e D#).
 - **Escalas disponíveis:**
   - **Principais:** Maior, Menor Natural, Menor Harmônica, Menor Melódica, Alterada (Super Lócrio).
   - **Modos gregos:** Jônio, Dórico, Frígio, Lídio, Mixolídio, Eólio, Lócrio.
@@ -51,4 +52,5 @@ intervalos em semitons a partir da tônica e os graus correspondentes:
 },
 ```
 
-E incluir a chave no grupo desejado dentro de `populateSelectors()`.
+E incluir a chave no grupo desejado em `SCALE_GROUPS`. O número de cada grau
+(o `3` de `b3`) define a letra usada para escrever a nota.

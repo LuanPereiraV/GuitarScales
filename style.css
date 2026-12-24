@@ -8,9 +8,7 @@
   --text: #f3ece0;
   --muted: #b8a98f;
   --note-bg: #2e7d6b;
-  --note-bg-hover: #3a9e88;
   --tonic-bg: #e0533b;
-  --tonic-bg-hover: #f26b53;
   --accent: #d9a441;
   --inlay: rgba(255, 255, 255, 0.18);
 }
@@ -219,8 +217,8 @@ main {
 }
 .board-top-controls {
   display: flex;
+  flex-wrap: wrap; /* em telas estreitas, "Casas" desce para a linha de baixo */
   gap: 1rem;
-  flex: none;
 }
 .bottom-controls {
   display: flex;
@@ -422,10 +420,14 @@ main {
   border-radius: 50%;
   background: var(--inlay);
   z-index: 0;
-  top: -22px;
+  top: -6px; /* entre as duas cordas centrais */
   left: 50%;
   transform: translateX(-50%);
 }
+/* Com número ímpar de cordas (7), o centro do braço é a própria corda central */
+.odd-strings .inlay::after,
+.odd-strings .inlay-double::before,
+.odd-strings .inlay-double::after { top: calc(50% - 6px); }
 .inlay-double::before { transform: translateX(-130%); }
 .inlay-double::after  { transform: translateX(30%); }
 
@@ -499,6 +501,24 @@ main {
 .fretboard.left-handed .fret-num {
   direction: ltr;
 }
+/* Trastes, pestana, cordas e região também precisam ser espelhados */
+.fretboard.left-handed .fret-cell {
+  border-right: none;
+  border-left: 2px solid var(--fret-line);
+}
+.fretboard.left-handed .open-cell {
+  border-left: 5px solid var(--string);
+}
+.fretboard.left-handed .string-row::before {
+  left: 0;
+  right: var(--open-w);
+}
+.fretboard.left-handed .fret-cell.region-start {
+  box-shadow: inset -2px 0 0 var(--accent);
+}
+.fretboard.left-handed .fret-cell.region-end {
+  border-left-color: var(--accent);
+}
 
 /* ---------- Legenda ---------- */
 .legend {
@@ -540,10 +560,12 @@ footer {
 @media (max-width: 860px) {
   .app-layout {
     flex-direction: column;
+    align-items: stretch; /* sem isso o braço alarga a página inteira */
   }
   .sidebar {
     width: 100%;
     position: static;
+    align-self: stretch;
     max-height: none;
   }
   .scale-layers {
@@ -555,7 +577,6 @@ footer {
   }
   .add-layer {
     width: auto;
-    margin-top: 0;
     align-self: center;
   }
 }
@@ -564,4 +585,5 @@ footer {
   .fretboard { --cell-w: 46px; --open-w: 42px; }
   .note { width: 30px; height: 30px; font-size: 0.72rem; }
   .topbar h1 { font-size: 1.4rem; }
+  .info-scale { flex-direction: column; align-items: flex-start; }
 }

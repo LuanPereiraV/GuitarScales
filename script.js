@@ -2,13 +2,16 @@
 //  Escalas na Guitarra — lógica de teoria musical + render
 // ============================================================
 
-// Notas cromáticas. Mantemos sustenidos e bemóis para exibir
-// o nome mais "amigável" dependendo do tom.
+// Notas cromáticas (usadas para converter nome <-> índice 0-11).
 const SHARP_NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const FLAT_NOTES  = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 
-// Tons que costumam ser escritos com bemóis.
-const FLAT_KEYS = new Set(['F', 'Bb', 'Eb', 'Ab', 'Db', 'Gb']);
+// Letras naturais e suas posições cromáticas, para grafar as notas.
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const LETTER_PITCH = [0, 2, 4, 5, 7, 9, 11];
+
+// Nas tônicas com dois nomes, qual preferir em caso de empate.
+const PREFERRED_TONIC = { 'C#': 'Db', 'D#': 'Eb', 'F#': 'F#', 'G#': 'Ab', 'A#': 'Bb' };
 
 // ------------------------------------------------------------
 //  Definição das escalas (intervalos em semitons a partir da tônica)
@@ -39,7 +42,7 @@ const SCALES = {
   // --- Simétricas e exóticas ---
   'whole_tone':       { name: 'Tons Inteiros',          intervals: [0, 2, 4, 6, 8, 10],        degrees: ['1', '2', '3', '#4', '#5', 'b7'] },
   'dim_whole_half':   { name: 'Diminuta (T-S)',         intervals: [0, 2, 3, 5, 6, 8, 9, 11],  degrees: ['1', '2', 'b3', '4', 'b5', 'b6', '6', '7'] },
-  'dim_half_whole':   { name: 'Diminuta (S-T)',         intervals: [0, 1, 3, 4, 6, 7, 9, 10],  degrees: ['1', 'b2', 'b3', '3', 'b5', '5', '6', 'b7'] },
+  'dim_half_whole':   { name: 'Diminuta (S-T)',         intervals: [0, 1, 3, 4, 6, 7, 9, 10],  degrees: ['1', 'b2', 'b3', '3', '#4', '5', '6', 'b7'] },
   'phrygian_dominant':{ name: 'Frígio Dominante',       intervals: [0, 1, 4, 5, 7, 8, 10],     degrees: ['1', 'b2', '3', '4', '5', 'b6', 'b7'] },
   'hungarian_minor':  { name: 'Menor Húngara',          intervals: [0, 2, 3, 6, 7, 8, 11],     degrees: ['1', '2', 'b3', '#4', '5', 'b6', '7'] },
   'harmonic_major':   { name: 'Maior Harmônica',        intervals: [0, 2, 4, 5, 7, 8, 11],     degrees: ['1', '2', '3', '4', '5', 'b6', '7'] },
@@ -54,18 +57,18 @@ const SCALE_GROUPS = {
 };
 
 // ------------------------------------------------------------
-//  Afinações (notas das cordas, da grave para a aguda;
+//  Afinações (notas das cordas com a oitava, da grave para a aguda;
 //  invertemos na hora de mostrar — corda 1 em cima).
 // ------------------------------------------------------------
 const TUNINGS = {
-  'standard':    { name: 'Padrão (E A D G B E)',     notes: ['E', 'A', 'D', 'G', 'B', 'E'] },
-  'drop_d':      { name: 'Drop D (D A D G B E)',     notes: ['D', 'A', 'D', 'G', 'B', 'E'] },
-  'half_down':   { name: 'Meio tom abaixo (Eb...)',  notes: ['D#', 'G#', 'C#', 'F#', 'A#', 'D#'] },
-  'full_down':   { name: 'Um tom abaixo (D G C F A D)', notes: ['D', 'G', 'C', 'F', 'A', 'D'] },
-  'dadgad':      { name: 'DADGAD',                   notes: ['D', 'A', 'D', 'G', 'A', 'D'] },
-  'open_g':      { name: 'Open G (D G D G B D)',     notes: ['D', 'G', 'D', 'G', 'B', 'D'] },
-  'open_d':      { name: 'Open D (D A D F# A D)',    notes: ['D', 'A', 'D', 'F#', 'A', 'D'] },
-  'seven_string':{ name: '7 cordas (B E A D G B E)', notes: ['B', 'E', 'A', 'D', 'G', 'B', 'E'] },
+  'standard':    { name: 'Padrão (E A D G B E)',     notes: ['E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
+  'drop_d':      { name: 'Drop D (D A D G B E)',     notes: ['D2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
+  'half_down':   { name: 'Meio tom abaixo (Eb...)',  notes: ['D#2', 'G#2', 'C#3', 'F#3', 'A#3', 'D#4'] },
+  'full_down':   { name: 'Um tom abaixo (D G C F A D)', notes: ['D2', 'G2', 'C3', 'F3', 'A3', 'D4'] },
+  'dadgad':      { name: 'DADGAD',                   notes: ['D2', 'A2', 'D3', 'G3', 'A3', 'D4'] },
+  'open_g':      { name: 'Open G (D G D G B D)',     notes: ['D2', 'G2', 'D3', 'G3', 'B3', 'D4'] },
+  'open_d':      { name: 'Open D (D A D F# A D)',    notes: ['D2', 'A2', 'D3', 'F#3', 'A3', 'D4'] },
+  'seven_string':{ name: '7 cordas (B E A D G B E)', notes: ['B1', 'E2', 'A2', 'D3', 'G3', 'B3', 'E4'] },
 };
 
 // Casas que recebem marcadores de referência no braço.
@@ -90,7 +93,7 @@ const MAX_LAYERS = LAYER_COLORS.length;
 const state = {
   // Cada camada é uma escala sobreposta, com seu tom e tipo.
   layers: [
-    { key: 'C', scale: 'major' },
+    { key: 'C', scale: 'major', color: LAYER_COLORS[0] },
   ],
   tuning: 'standard',
   frets: 15,
@@ -115,37 +118,59 @@ function noteIndex(note) {
   return FLAT_NOTES.indexOf(note);
 }
 
-function noteName(index, useFlats) {
-  const arr = useFlats ? FLAT_NOTES : SHARP_NOTES;
-  return arr[((index % 12) + 12) % 12];
+// Converte 'E2', 'F#3'... em número MIDI (A4 = 69).
+function midiNumber(pitch) {
+  const [, name, octave] = pitch.match(/^([A-G][#b]?)(\d)$/);
+  return (Number(octave) + 1) * 12 + noteIndex(name);
 }
 
-// Retorna um Map: índice cromático -> grau (string), para uma camada.
-function scaleMapFor(layer) {
-  const scale = SCALES[layer.scale];
-  const root = noteIndex(layer.key);
-  const map = new Map();
-  scale.intervals.forEach((interval, i) => {
-    map.set((root + interval) % 12, scale.degrees[i]);
+// Grafa a escala a partir de uma tônica: cada grau usa a sua própria letra
+// (ex.: o b3 de G é sempre um tipo de B, portanto Bb e não A#).
+function spellFrom(tonic, scale) {
+  const rootLetter = LETTERS.indexOf(tonic[0]);
+  const root = noteIndex(tonic);
+  return scale.intervals.map((interval, i) => {
+    const degree = scale.degrees[i];
+    const letter = (rootLetter + parseInt(degree.replace(/\D/g, ''), 10) - 1) % 7;
+    const index = (root + interval) % 12;
+    const accidental = ((index - LETTER_PITCH[letter] + 18) % 12) - 6;
+    const sign = accidental > 0 ? '#' : 'b';
+    return {
+      index,
+      degree,
+      name: LETTERS[letter] + sign.repeat(Math.abs(accidental)),
+      // Dobrados pesam mais na escolha da tônica.
+      cost: Math.abs(accidental) > 1 ? 4 * Math.abs(accidental) : Math.abs(accidental),
+    };
   });
-  return map;
+}
+
+// Notas de uma camada, escolhendo entre C#/Db (etc.) a grafia mais simples.
+function spellScale(layer) {
+  const scale = SCALES[layer.scale];
+  const index = noteIndex(layer.key);
+  const candidates = [...new Set([SHARP_NOTES[index], FLAT_NOTES[index]])];
+  const preferred = PREFERRED_TONIC[layer.key];
+  candidates.sort((a, b) => (b === preferred) - (a === preferred));
+  const total = (notes) => notes.reduce((sum, n) => sum + n.cost, 0);
+  return candidates
+    .map(tonic => spellFrom(tonic, scale))
+    .reduce((best, notes) => (total(notes) < total(best) ? notes : best));
+}
+
+// Título da camada com a tônica já grafada (ex.: "Db Maior").
+function layerTitle(layer) {
+  return `${spellScale(layer)[0].name} ${SCALES[layer.scale].name}`;
 }
 
 // Para cada nota cromática (0-11), lista quais camadas a contêm.
-// `layerList` é um array de camadas já com sua cor: { key, scale, color }.
-// Retorna array indexado por nota -> [{ color, degree, isTonic, layer }]
+// `layerList` é um array de camadas: { key, scale, color }.
+// Retorna array indexado por nota -> [{ color, name, degree, isTonic, layer }]
 function buildHitTable(layerList) {
   const table = Array.from({ length: 12 }, () => []);
   layerList.forEach((layer) => {
-    const map = scaleMapFor(layer);
-    const root = noteIndex(layer.key);
-    map.forEach((degree, idx) => {
-      table[idx].push({
-        color: layer.color,
-        degree,
-        isTonic: idx === root,
-        layer,
-      });
+    spellScale(layer).forEach(({ index, name, degree }, i) => {
+      table[index].push({ color: layer.color, name, degree, isTonic: i === 0, layer });
     });
   });
   return table;
@@ -165,13 +190,11 @@ function conicBackground(colors) {
 //  Áudio simples (clique para ouvir a nota)
 // ------------------------------------------------------------
 let audioCtx = null;
-function playNote(chromaticIndex, stringFromTop, totalStrings) {
+function playNote(midi) {
   try {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    const octaveOffset = (totalStrings - stringFromTop);
-    const semitonesFromA4 = chromaticIndex - noteIndex('A') + (octaveOffset - 3) * 12;
-    const freq = 440 * Math.pow(2, semitonesFromA4 / 12);
-    if (!isFinite(freq) || freq < 20 || freq > 5000) return;
+    if (audioCtx.state !== 'running') audioCtx.resume();
+    const freq = 440 * Math.pow(2, (midi - 69) / 12);
 
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
@@ -196,8 +219,6 @@ function buildFretboard(layerList) {
   const board = document.createElement('div');
   board.className = 'fretboard';
 
-  // Para nomes de nota usamos a convenção (sustenido/bemol) do 1º tom.
-  const useFlats = FLAT_KEYS.has(layerList[0].key);
   const hitTable = buildHitTable(layerList);
 
   const tuning = TUNINGS[state.tuning];
@@ -207,6 +228,7 @@ function buildFretboard(layerList) {
 
   board.style.setProperty('--num-frets', numFrets);
   board.classList.toggle('left-handed', state.leftHanded);
+  board.classList.toggle('odd-strings', totalStrings % 2 === 1);
 
   // Limites da região (box de posição).
   const region = state.region;
@@ -238,10 +260,10 @@ function buildFretboard(layerList) {
     const stringRow = document.createElement('div');
     stringRow.className = 'string-row';
 
-    const openIdx = noteIndex(openNote);
+    const openMidi = midiNumber(openNote);
 
     for (let f = 0; f <= numFrets; f++) {
-      const chromatic = (openIdx + f) % 12;
+      const chromatic = (openMidi + f) % 12;
       const cell = document.createElement('div');
       cell.className = f === 0 ? 'fret-cell open-cell' : 'fret-cell';
 
@@ -278,19 +300,17 @@ function buildFretboard(layerList) {
           noteEl.style.background = conicBackground(hits.map(h => h.color));
         }
 
-        // Rótulo: nome da nota; ou grau (só faz sentido com 1 escala).
-        if (state.showDegrees && hits.length === 1) {
-          noteEl.textContent = hits[0].degree;
-        } else {
-          noteEl.textContent = noteName(chromatic, useFlats);
-        }
+        // Rótulo: grau, se todas as escalas concordarem; senão, nome da nota
+        // (na grafia da primeira escala que a contém).
+        const sameDegree = hits.every(h => h.degree === hits[0].degree);
+        noteEl.textContent = state.showDegrees && sameDegree ? hits[0].degree : hits[0].name;
 
         // Tooltip detalhando a qual escala/grau a nota pertence.
         noteEl.title = hits
-          .map(h => `${h.layer.key} ${SCALES[h.layer.scale].name}: grau ${h.degree}${h.isTonic ? ' (tônica)' : ''}`)
+          .map(h => `${layerTitle(h.layer)}: ${h.name}, grau ${h.degree}${h.isTonic ? ' (tônica)' : ''}`)
           .join('  •  ');
 
-        noteEl.addEventListener('click', () => playNote(chromatic, stringPos, totalStrings));
+        noteEl.addEventListener('click', () => playNote(openMidi + f));
         cell.appendChild(noteEl);
       }
 
@@ -306,21 +326,20 @@ function buildFretboard(layerList) {
 // Renderiza um ou vários braços, conforme a opção "Fretboards separados".
 function renderBoards() {
   const container = document.getElementById('boards');
+  // Guarda a rolagem de cada braço para não "pular" ao redesenhar.
+  const scrolls = [...container.querySelectorAll('.fretboard-scroll')].map(el => el.scrollLeft);
   container.innerHTML = '';
-
-  // Anexa a cor (pelo índice na lista de camadas) a cada escala.
-  const withColors = state.layers.map((l, li) => ({ ...l, color: LAYER_COLORS[li] }));
 
   if (state.separateBoards) {
     // Um braço por escala, cada um com seu título.
-    withColors.forEach(layer => {
+    state.layers.forEach(layer => {
       const block = document.createElement('div');
       block.className = 'board-block';
 
       const title = document.createElement('div');
       title.className = 'board-title';
       title.style.setProperty('--layer-color', layer.color);
-      title.innerHTML = `<span class="info-swatch"></span>${layer.key} ${SCALES[layer.scale].name}`;
+      title.innerHTML = `<span class="info-swatch"></span>${layerTitle(layer)}`;
       block.appendChild(title);
 
       const scroll = document.createElement('div');
@@ -334,9 +353,13 @@ function renderBoards() {
     // Um único braço com todas as escalas sobrepostas.
     const scroll = document.createElement('div');
     scroll.className = 'fretboard-scroll';
-    scroll.appendChild(buildFretboard(withColors));
+    scroll.appendChild(buildFretboard(state.layers));
     container.appendChild(scroll);
   }
+
+  container.querySelectorAll('.fretboard-scroll').forEach((el, i) => {
+    el.scrollLeft = scrolls[i] ?? 0;
+  });
 }
 
 // ------------------------------------------------------------
@@ -344,20 +367,14 @@ function renderBoards() {
 // ------------------------------------------------------------
 function renderScaleInfo() {
   const info = document.getElementById('scaleInfo');
-  info.innerHTML = state.layers.map((layer, li) => {
-    const useFlats = FLAT_KEYS.has(layer.key);
-    const scale = SCALES[layer.scale];
-    const root = noteIndex(layer.key);
-
-    const noteList = scale.intervals.map((interval, i) => {
-      const idx = (root + interval) % 12;
-      const isRoot = i === 0;
-      return `<span class="info-note${isRoot ? ' info-tonic' : ''}">${noteName(idx, useFlats)}<small>${scale.degrees[i]}</small></span>`;
-    }).join('');
+  info.innerHTML = state.layers.map((layer) => {
+    const noteList = spellScale(layer).map(({ name, degree }, i) =>
+      `<span class="info-note${i === 0 ? ' info-tonic' : ''}">${name}<small>${degree}</small></span>`
+    ).join('');
 
     return `
-      <div class="info-scale" style="--layer-color: ${LAYER_COLORS[li]}">
-        <span class="info-scale-label"><span class="info-swatch"></span>${layer.key} ${scale.name}:</span>
+      <div class="info-scale" style="--layer-color: ${layer.color}">
+        <span class="info-scale-label"><span class="info-swatch"></span>${layerTitle(layer)}:</span>
         <div class="info-notes">${noteList}</div>
       </div>`;
   }).join('');
@@ -400,11 +417,13 @@ function buildScaleSelect(selected, onChange) {
   return sel;
 }
 
-function makeControl(labelText, selectEl) {
+function makeControl(labelText, selectEl, id) {
   const ctrl = document.createElement('div');
   ctrl.className = 'control';
   const label = document.createElement('label');
   label.textContent = labelText;
+  label.htmlFor = id;
+  selectEl.id = id;
   ctrl.appendChild(label);
   ctrl.appendChild(selectEl);
   return ctrl;
@@ -420,7 +439,7 @@ function renderLayers() {
   state.layers.forEach((layer, li) => {
     const block = document.createElement('div');
     block.className = 'layer';
-    block.style.setProperty('--layer-color', LAYER_COLORS[li]);
+    block.style.setProperty('--layer-color', layer.color);
 
     // Cabeçalho do card: cor + nome + remover
     const head = document.createElement('div');
@@ -452,11 +471,11 @@ function renderLayers() {
     block.appendChild(makeControl('Tom', buildKeySelect(layer.key, v => {
       layer.key = v;
       update();
-    })));
+    }), `layerKey${li}`));
     block.appendChild(makeControl('Escala', buildScaleSelect(layer.scale, v => {
       layer.scale = v;
       update();
-    })));
+    }), `layerScale${li}`));
 
     container.appendChild(block);
   });
@@ -509,9 +528,11 @@ function updateRegionUI() {
 function bindEvents() {
   document.getElementById('addLayer').addEventListener('click', () => {
     if (state.layers.length >= MAX_LAYERS) return;
-    // Nova camada sugere uma menor relativa para já mostrar algo útil.
+    // Nova camada começa como a pentatônica menor do mesmo tom da primeira.
     const base = state.layers[0];
-    state.layers.push({ key: base.key, scale: 'pentatonic_minor' });
+    // Primeira cor livre: cada escala mantém a sua mesmo se outra for removida.
+    const color = LAYER_COLORS.find(c => state.layers.every(l => l.color !== c));
+    state.layers.push({ key: base.key, scale: 'pentatonic_minor', color });
     renderLayers();
     update();
   });
