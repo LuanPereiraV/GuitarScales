@@ -1,29 +1,30 @@
-# 🎸 Escalas na Guitarra
+# Escalas para guitarra
 
-Aplicação web para visualizar as notas de diversas escalas no braço da guitarra.
-Não precisa de instalação nem servidor — é só abrir o `index.html` no navegador.
+Visualize e ouça escalas no braço da guitarra.
+Não precisa de instalação nem servidor: é só abrir o `index.html` no navegador.
 
-## Funcionalidades
+## O que dá para fazer
 
-- **Escolha do tom (tônica):** todas as 12 notas cromáticas.
-- **Tônicas destacadas:** a nota raiz da escala aparece em vermelho em todo o braço.
-- **Escalas disponíveis:**
-  - **Principais:** Maior, Menor Natural, Menor Harmônica, Menor Melódica, Alterada (Super Lócrio).
-  - **Modos gregos:** Jônio, Dórico, Frígio, Lídio, Mixolídio, Eólio, Lócrio.
-  - **Pentatônicas / Blues:** Pentatônica Maior, Pentatônica Menor, Blues Menor, Blues Maior.
-  - **Simétricas / exóticas:** Tons Inteiros, Diminuta (T-S e S-T), Frígio Dominante, Menor Húngara, Maior Harmônica.
-- **Sobreposição de escalas:** adicione várias escalas (cada uma com seu tom e cor) para estudar troca de escalas no improviso. Notas comuns aparecem com a bolinha dividida nas cores das escalas.
-- **Fretboards separados:** opção para mostrar cada escala em seu próprio braço (ou todas sobrepostas no mesmo, como padrão).
-- **Região do braço (box de posição):** ative uma janela de largura e posição configuráveis para focar em uma região do braço — ideal para misturar escalas sem sair da mesma posição. As notas de fora ficam esmaecidas (ou ocultas).
-- **Afinações:** Padrão, Drop D, meio tom abaixo, um tom abaixo, DADGAD, Open G, Open D e 7 cordas.
-- **Mostrar graus:** alterna entre nome das notas (C, D, E…) e graus (1, b3, 5…).
-- **Número de casas:** 12, 15, 18, 22 ou 24.
-- **Modo canhoto:** inverte o braço.
-- **Áudio:** clique em uma nota para ouvi-la (usando a Web Audio API).
+- **Escolher o tom e a escala.** As tônicas aparecem em vermelho no braço inteiro.
+- **Estudar por posições.** Pentatônicas e blues têm os 5 desenhos clássicos; as demais usam 3 notas por corda. Também dá para escolher um trecho livre do braço.
+- **Ouvir.** "Ouvir" sobe e desce a posição ou o trecho escolhido (ou uma oitava), acendendo cada nota.
+- **Ver os acordes da escala.** Tríades e tétrades do campo harmônico (escalas de 7 notas), destacadas no braço.
+- **Comparar escalas.** Várias ao mesmo tempo, no mesmo braço ou em braços separados.
+- **Alternar entre notas e graus.** Cada grau usa a sua letra (Sol menor mostra Bb e Eb, não A# e D#).
+- **Ajustes:** afinação (inclusive 7 cordas), número de casas e modo canhoto.
+
+As escolhas ficam salvas no navegador, e o endereço da página guarda escala,
+tom, afinação e posição, para favoritar ou compartilhar.
+
+## Escalas
+
+Maior, Menor Natural, Menor Harmônica, Menor Melódica, os sete modos gregos,
+Pentatônica Maior e Menor, Blues Maior e Menor, Alterada, Frígio Dominante,
+Maior Harmônica, Menor Húngara, Tons Inteiros e Diminutas (T-S e S-T).
 
 ## Como usar
 
-Abra o arquivo `index.html` no navegador. Ou, para servir localmente:
+Abra o `index.html`. Ou, para servir localmente:
 
 ```bash
 python3 -m http.server 8000
@@ -34,21 +35,22 @@ python3 -m http.server 8000
 
 | Arquivo | Descrição |
 |---------|-----------|
-| `index.html` | Estrutura da página e controles. |
-| `style.css`  | Estilos (visual do braço, notas, tema). |
-| `script.js`  | Teoria musical (escalas/intervalos), render do braço e interação. |
+| `index.html` | Estrutura da página. |
+| `style.css`  | Visual (claro e escuro, conforme o sistema). |
+| `theory.js`  | Escalas, afinações, grafia das notas, posições e acordes. |
+| `script.js`  | Desenho do braço, controles e áudio. |
 
 ## Adicionando novas escalas
 
-Basta acrescentar uma entrada no objeto `SCALES` em `script.js` com os
-intervalos em semitons a partir da tônica e os graus correspondentes:
+Acrescente uma entrada em `SCALES` (em `theory.js`) e inclua a chave em algum
+grupo de `SCALE_GROUPS`:
 
 ```js
-'minha_escala': {
+minha_escala: {
   name: 'Minha Escala',
   intervals: [0, 2, 3, 5, 7, 9, 10],
   degrees:   ['1', '2', 'b3', '4', '5', '6', 'b7'],
 },
 ```
 
-E incluir a chave no grupo desejado dentro de `populateSelectors()`.
+O número de cada grau (o `3` de `b3`) define a letra usada para escrever a nota.
